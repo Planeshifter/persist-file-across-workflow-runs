@@ -1,0 +1,56 @@
+name: Update File Periodically
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'  # Every 30 minutes
+  workflow_dispatch:  # Allow manual triggers
+
+permissions:
+  actions: read      # Required to list and download artifacts
+  contents: read     # Standard read access
+
+jobs:
+  update-file:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Download previous artifact
+        uses: dawidd6/action-download-artifact@ac66b43f0e6a346234dd65d4d0c8fbb31cb316e5 # v11
+        continue-on-error: true
+        with:
+          workflow: update-file.yaml
+          name: my-persistent-file
+          workflow_conclusion: success
+          
+      - name: Check if file exists, create if not
+        run: |
+          if [ ! -f data.json ]; then
+            echo '{"count": 0, "last_updated": ""}' > data.json
+          fi
+          
+      - name: Update the file
+        run: |
+          # Your update logic here
+          # Example: increment a counter
+          python3 << 'EOF'
+          import json
+          from datetime import datetime
+          
+          with open('data.json', 'r') as f:
+              data = json.load(f)
+          
+          data['count'] = data.get('count', 0) + 1
+          data['last_updated'] = datetime.now().isoformat()
+          
+          with open('data.json', 'w') as f:
+              json.dump(data, f, indent=2)
+          
+          print(f"Updated count to {data['count']}")
+          EOF
+          
+      - name: Upload updated artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: my-persistent-file
+          path: data.json
+          retention-days: 1
